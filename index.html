@@ -1,0 +1,1028 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Обрезать видео</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      min-width: 100%;
+      width: 100%;
+      height: 100%;
+      overflow-x: hidden;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      color: #1a1a1a;
+      background: url('foto.png') center center no-repeat;
+      background-size: cover;
+      background-color: #000;
+      position: relative;
+    }
+    body::before {
+      content: '';
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      width: 100vw;
+      height: 100vh;
+      background: rgba(0, 0, 0, 0.5);
+      z-index: 0;
+      pointer-events: none;
+    }
+    body.drag-over::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.35);
+      z-index: 100;
+      pointer-events: none;
+    }
+    body.drag-over::after {
+      content: 'Отпустите видео сюда';
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: #1e3a5f;
+      color: #fff;
+      padding: 1rem 2rem;
+      border-radius: 8px;
+      font-weight: 600;
+      box-shadow: 0 8px 25px rgba(0,0,0,0.45);
+      z-index: 101;
+      pointer-events: none;
+    }
+    header {
+      position: relative;
+      z-index: 2;
+      background: rgba(30, 58, 95, 0.92);
+      color: #fff;
+      padding: 1rem 1.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .logo { font-weight: 700; font-size: 1.25rem; }
+    .btn-music {
+      background: rgba(255,255,255,0.2);
+      border: 1px solid rgba(255,255,255,0.5);
+      color: #fff;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      cursor: pointer;
+      font-size: 1.1rem;
+      padding: 0;
+      line-height: 1;
+    }
+    .btn-music:hover { background: rgba(255,255,255,0.3); }
+    .btn-music.muted { opacity: 0.7; }
+    main {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      max-width: 100%;
+      padding: 2rem 1.5rem;
+      text-align: center;
+      min-height: calc(100vh - 56px);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+    }
+    main .center-block {
+      width: 100%;
+      max-width: 480px;
+      margin: 0 auto;
+    }
+    main.editor-open {
+      justify-content: flex-start;
+    }
+    main.editor-open .center-block {
+      display: none;
+    }
+    main .editor.visible {
+      width: 100%;
+      max-width: 900px;
+      align-self: center;
+    }
+    h1 {
+      font-size: 2rem;
+      font-weight: 700;
+      margin: 0 0 0.5rem;
+      color: #fff;
+      text-shadow: 0 1px 3px rgba(0,0,0,0.5);
+    }
+    .subtitle {
+      color: rgba(255,255,255,0.9);
+      margin-bottom: 2rem;
+      font-size: 1rem;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.4);
+    }
+    .drop-zone {
+      border: none;
+      border-radius: 12px;
+      padding: 2.5rem 2rem;
+      background: transparent;
+      cursor: pointer;
+      transition: background .2s;
+    }
+    .drop-zone:hover, .drop-zone.dragover {
+      background: rgba(255,255,255,0.06);
+    }
+    .drop-zone input { display: none; }
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      padding: 0.75rem 1.5rem;
+      font-size: 1rem;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 500;
+      margin-bottom: 0.75rem;
+    }
+    .btn-primary:hover { background: #1d4ed8; }
+    .drop-hint {
+      color: rgba(255,255,255,0.85);
+      font-size: 0.9rem;
+    }
+    .editor { display: none; text-align: left; }
+    .editor.visible {
+      display: block;
+      width: 100%;
+      padding: 14px;
+      border-radius: 12px;
+      background: rgba(0,0,0,0.45);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+    }
+    .upload-area { margin-bottom: 2rem; }
+    .video-wrap {
+      background: #000;
+      border-radius: 8px;
+      overflow: hidden;
+      margin-bottom: 1rem;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+    }
+    .video-wrap video { width: 100%; display: block; vertical-align: top; }
+
+    /* Полоса выбора — без белых полос, в тон фона */
+    .timeline-wrap {
+      background: transparent;
+      border-radius: 8px;
+      padding: 10px;
+      margin-bottom: 1rem;
+      box-shadow: none;
+    }
+    .timeline-strip {
+      position: relative;
+      height: 80px;
+      border: 2px solid #e85c00;
+      border-radius: 6px;
+      overflow: hidden;
+      background: #2a2a2a;
+    }
+    .timeline-track {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .thumbnails-row {
+      flex: 0 0 48px;
+      display: flex;
+      width: 100%;
+      overflow: hidden;
+      background: #1a1a1a;
+    }
+    .thumbnails-row img {
+      flex: 0 0 auto;
+      height: 48px;
+      display: block;
+      object-fit: cover;
+    }
+    .waveform-wrap {
+      flex: 1;
+      position: relative;
+      min-height: 28px;
+    }
+    #waveform {
+      display: block;
+      width: 100%;
+      height: 100%;
+      min-height: 28px;
+    }
+    .timeline-mask {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    .timeline-mask .dark {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: rgba(0,0,0,0.6);
+    }
+    .timeline-mask .dark.left { left: 0; }
+    .timeline-mask .dark.right { right: 0; }
+    .handle {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 14px;
+      margin-left: -7px;
+      cursor: ew-resize;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .handle::before {
+      content: '';
+      position: absolute;
+      left: 5px;
+      right: 5px;
+      top: 0;
+      bottom: 0;
+      background: #fff;
+      width: 2px;
+      left: 50%;
+      margin-left: -1px;
+    }
+    .handle::after {
+      content: '‖';
+      font-size: 12px;
+      color: #fff;
+      position: relative;
+      z-index: 1;
+      letter-spacing: -3px;
+      text-shadow: 0 0 1px #000;
+    }
+    .handle-left { left: 0%; }
+    .handle-right { left: 100%; }
+    .playhead {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      margin-left: -1px;
+      background: #2563eb;
+      pointer-events: none;
+      z-index: 3;
+      left: 0%;
+    }
+    .time-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      color: rgba(255,255,255,0.9);
+      margin-top: 0.5rem;
+    }
+    .trim-section {
+      background: transparent;
+      padding: 1rem;
+      border-radius: 8px;
+      margin-bottom: 1rem;
+      box-shadow: none;
+    }
+    .actions {
+      display: flex;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      margin-top: 0.75rem;
+    }
+    .btn-secondary {
+      background: rgba(255,255,255,0.2);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.4);
+      padding: 0.6rem 1.2rem;
+      font-size: 0.95rem;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .btn-secondary:hover { background: rgba(255,255,255,0.3); }
+    .btn-export {
+      background: #16a34a;
+      color: #fff;
+      border: none;
+      padding: 0.6rem 1.2rem;
+      font-size: 0.95rem;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 500;
+    }
+    .btn-export:hover { background: #15803d; }
+    .btn-export:disabled { opacity: 0.6; cursor: not-allowed; }
+    .status { margin-top: 0.75rem; font-size: 0.9rem; color: rgba(255,255,255,0.95); text-shadow: 0 1px 2px rgba(0,0,0,0.5); }
+    .error { color: #c00; }
+    .success { color: #16a34a; }
+    /* Убираем горизонтальные артефакты (\"полосы\") */
+    html, body { overflow-x: hidden; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.min.js"></script>
+</head>
+<body>
+  <audio id="bgMusic" loop src="serega-pirat-na-lune.mp3" preload="auto"></audio>
+  <header>
+    <span class="logo">Обрезка максдена</span>
+    <button type="button" id="btnMusic" class="btn-music" title="Музыка вкл/выкл" aria-label="Музыка">🔊</button>
+  </header>
+  <main id="mainEl">
+    <div class="center-block">
+      <h1>Обрезать видео</h1>
+      <p class="subtitle">Перетащите файл с рабочего стола или выберите — выделите фрагмент и вырежьте.</p>
+
+      <div class="upload-area" id="uploadArea">
+      <label class="drop-zone" id="dropZone">
+        <input type="file" id="fileInput" accept="video/*">
+        <div>
+          <button type="button" class="btn-primary" onclick="document.getElementById('fileInput').click()">
+            Выбрать файл
+          </button>
+        </div>
+        <p class="drop-hint">или перетащите видео с рабочего стола сюда</p>
+      </label>
+    </div>
+    </div>
+
+    <div class="editor" id="editor">
+      <div class="video-wrap">
+        <video id="video" controls playsinline></video>
+      </div>
+      <div class="timeline-wrap">
+        <div class="timeline-strip" id="timelineStrip">
+          <div class="timeline-track">
+            <div class="thumbnails-row" id="thumbnailsRow"></div>
+            <div class="waveform-wrap">
+              <canvas id="waveform"></canvas>
+            </div>
+          </div>
+          <div class="timeline-mask" id="timelineMask">
+            <div class="dark left" id="maskLeft"></div>
+            <div class="dark right" id="maskRight"></div>
+          </div>
+          <div class="handle handle-left" id="handleLeft" title="Начало"></div>
+          <div class="handle handle-right" id="handleRight" title="Конец"></div>
+          <div class="playhead" id="playhead"></div>
+        </div>
+        <div class="time-labels">
+          <span id="timeStartLabel">0:00</span>
+          <span id="timeEndLabel">0:00</span>
+        </div>
+      </div>
+      <div class="trim-section">
+        <div class="actions">
+          <button type="button" class="btn-secondary" id="btnNew">Другой файл</button>
+          <button type="button" class="btn-export" id="btnExport">Вырезать и скачать</button>
+        </div>
+      </div>
+      <p class="status" id="status"></p>
+    </div>
+  </main>
+
+  <script>
+    const fileInput = document.getElementById('fileInput');
+    const dropZone = document.getElementById('dropZone');
+    const bgMusic = document.getElementById('bgMusic');
+    const btnMusic = document.getElementById('btnMusic');
+
+    if (bgMusic && btnMusic) {
+      bgMusic.volume = 0.35;
+      const startMusic = () => {
+        bgMusic.play().catch(() => {});
+        document.removeEventListener('click', startMusic);
+        document.removeEventListener('keydown', startMusic);
+      };
+      document.addEventListener('click', startMusic, { once: true });
+      document.addEventListener('keydown', startMusic, { once: true });
+      btnMusic.addEventListener('click', function() {
+        if (bgMusic.paused) {
+          bgMusic.play().catch(() => {});
+          btnMusic.textContent = '🔊';
+          btnMusic.classList.remove('muted');
+        } else {
+          bgMusic.pause();
+          btnMusic.textContent = '🔇';
+          btnMusic.classList.add('muted');
+        }
+      });
+    }
+    const uploadArea = document.getElementById('uploadArea');
+    const editor = document.getElementById('editor');
+    const video = document.getElementById('video');
+    const timelineStrip = document.getElementById('timelineStrip');
+    const thumbnailsRow = document.getElementById('thumbnailsRow');
+    const waveformEl = document.getElementById('waveform');
+    const maskLeft = document.getElementById('maskLeft');
+    const maskRight = document.getElementById('maskRight');
+    const handleLeft = document.getElementById('handleLeft');
+    const handleRight = document.getElementById('handleRight');
+    const playhead = document.getElementById('playhead');
+    const timeStartLabel = document.getElementById('timeStartLabel');
+    const timeEndLabel = document.getElementById('timeEndLabel');
+    const btnNew = document.getElementById('btnNew');
+    const btnExport = document.getElementById('btnExport');
+    const statusEl = document.getElementById('status');
+
+    let currentFile = null;
+    let duration = 0;
+    let startPercent = 0;
+    let endPercent = 100;
+    let dragging = null;
+    let stripRect = null;
+
+    const NUM_THUMBS = 24;
+
+    function fmt(t) {
+      const m = Math.floor(t / 60);
+      const s = Math.floor(t % 60);
+      return m + ':' + (s < 10 ? '0' : '') + s;
+    }
+
+    function setStatus(msg, type) {
+      statusEl.textContent = msg;
+      statusEl.className = 'status ' + (type || '');
+    }
+
+    function timeToPercent(t) {
+      return duration > 0 ? Math.max(0, Math.min(100, (t / duration) * 100)) : 0;
+    }
+    function percentToTime(p) {
+      return (p / 100) * duration;
+    }
+
+    function updateMaskAndHandles() {
+      maskLeft.style.width = startPercent + '%';
+      maskRight.style.width = (100 - endPercent) + '%';
+      handleLeft.style.left = startPercent + '%';
+      handleRight.style.left = endPercent + '%';
+      timeStartLabel.textContent = fmt(percentToTime(startPercent));
+      timeEndLabel.textContent = fmt(percentToTime(endPercent));
+      video.currentTime = percentToTime(startPercent);
+    }
+
+    function updatePlayhead() {
+      const p = duration > 0 ? (video.currentTime / duration) * 100 : 0;
+      playhead.style.left = p + '%';
+    }
+
+    function buildThumbnails() {
+      thumbnailsRow.innerHTML = '';
+      if (!duration || duration <= 0) return;
+      const count = NUM_THUMBS;
+      const canvas = document.createElement('canvas');
+      const w = 120;
+      const h = 48;
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      let captured = 0;
+
+      function capture(i) {
+        if (i >= count) return;
+        const t = (i / (count - 1)) * duration * 0.999;
+        video.onseeked = function() {
+          video.onseeked = null;
+          ctx.drawImage(video, 0, 0, w, h);
+          const img = new Image();
+          img.src = canvas.toDataURL('image/jpeg', 0.7);
+          img.style.width = (100 / count) + '%';
+          thumbnailsRow.appendChild(img);
+          captured++;
+          capture(i + 1);
+        };
+        video.currentTime = t;
+      }
+      capture(0);
+    }
+
+    function drawWaveform() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = waveformEl.parentElement.getBoundingClientRect();
+      const w = rect.width;
+      const h = Math.max(28, rect.height);
+      waveformEl.width = w * dpr;
+      waveformEl.height = h * dpr;
+      waveformEl.style.width = w + 'px';
+      waveformEl.style.height = h + 'px';
+      const ctx = waveformEl.getContext('2d');
+      ctx.scale(dpr, dpr);
+      ctx.fillStyle = '#1a3a6a';
+      const bars = Math.floor(w / 4);
+      for (let i = 0; i < bars; i++) {
+        const f = (i / bars) * 0.8 + 0.2;
+        const barH = (h / 2) * f * (0.3 + Math.sin(i * 0.2) * 0.7);
+        const x = (i / bars) * w;
+        ctx.fillRect(x, (h - barH) / 2, Math.max(2, w / bars - 1), barH);
+      }
+    }
+
+    function getStripRect() {
+      return timelineStrip.getBoundingClientRect();
+    }
+
+    function percentFromEvent(e) {
+      stripRect = stripRect || getStripRect();
+      const x = (e.touches && e.touches[0]) ? e.touches[0].clientX : e.clientX;
+      let p = ((x - stripRect.left) / stripRect.width) * 100;
+      return Math.max(0, Math.min(100, p));
+    }
+
+    function onDrag(e) {
+      e.preventDefault();
+      if (dragging === 'left') {
+        startPercent = percentFromEvent(e);
+        if (startPercent > endPercent) startPercent = endPercent;
+      } else if (dragging === 'right') {
+        endPercent = percentFromEvent(e);
+        if (endPercent < startPercent) endPercent = startPercent;
+      }
+      updateMaskAndHandles();
+    }
+
+    function onDragEnd() {
+      dragging = null;
+      stripRect = null;
+      document.removeEventListener('mousemove', onDrag);
+      document.removeEventListener('mouseup', onDragEnd);
+      document.removeEventListener('touchmove', onDrag, { passive: false });
+      document.removeEventListener('touchend', onDragEnd);
+    }
+
+    handleLeft.addEventListener('mousedown', function(e) {
+      e.preventDefault();
+      dragging = 'left';
+      stripRect = getStripRect();
+      document.addEventListener('mousemove', onDrag);
+      document.addEventListener('mouseup', onDragEnd);
+    });
+    handleLeft.addEventListener('touchstart', function(e) {
+      e.preventDefault();
+      dragging = 'left';
+      stripRect = getStripRect();
+      document.addEventListener('touchmove', onDrag, { passive: false });
+      document.addEventListener('touchend', onDragEnd);
+    });
+    handleRight.addEventListener('mousedown', function(e) {
+      e.preventDefault();
+      dragging = 'right';
+      stripRect = getStripRect();
+      document.addEventListener('mousemove', onDrag);
+      document.addEventListener('mouseup', onDragEnd);
+    });
+    handleRight.addEventListener('touchstart', function(e) {
+      e.preventDefault();
+      dragging = 'right';
+      stripRect = getStripRect();
+      document.addEventListener('touchmove', onDrag, { passive: false });
+      document.addEventListener('touchend', onDragEnd);
+    });
+
+    video.addEventListener('timeupdate', updatePlayhead);
+
+    function openFile(file) {
+      if (!file || !file.type.startsWith('video/')) {
+        setStatus('Выберите видеофайл.', 'error');
+        return;
+      }
+      currentFile = file;
+      const url = URL.createObjectURL(file);
+      video.src = url;
+      uploadArea.style.display = 'none';
+      document.getElementById('mainEl').classList.add('editor-open');
+      editor.classList.add('visible');
+      setStatus('');
+
+      video.onloadedmetadata = function() {
+        duration = Math.max(0, video.duration);
+        startPercent = 0;
+        endPercent = 100;
+        updateMaskAndHandles();
+        updatePlayhead();
+        drawWaveform();
+        buildThumbnails();
+      };
+    }
+
+    fileInput.addEventListener('change', function() {
+      if (fileInput.files.length) openFile(fileInput.files[0]);
+    });
+
+    dropZone.addEventListener('dragover', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      dropZone.classList.add('dragover');
+    });
+    dropZone.addEventListener('dragleave', function(e) {
+      e.stopPropagation();
+      dropZone.classList.remove('dragover');
+    });
+    dropZone.addEventListener('drop', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      dropZone.classList.remove('dragover');
+      if (e.dataTransfer.files.length) openFile(e.dataTransfer.files[0]);
+    });
+
+    document.addEventListener('dragover', function(e) {
+      if (!e.dataTransfer.types.includes('Files')) return;
+      const f = e.dataTransfer.items && e.dataTransfer.items[0];
+      if (f && f.kind === 'file' && (f.type.startsWith('video/') || /\.(mp4|webm|mov|avi|mkv)$/i.test(f.name))) {
+        e.preventDefault();
+        e.stopPropagation();
+        document.body.classList.add('drag-over');
+      }
+    });
+    document.addEventListener('dragleave', function(e) {
+      if (e.relatedTarget == null || !document.body.contains(e.relatedTarget))
+        document.body.classList.remove('drag-over');
+    });
+    document.addEventListener('drop', function(e) {
+      document.body.classList.remove('drag-over');
+      if (!e.dataTransfer.files.length) return;
+      const file = e.dataTransfer.files[0];
+      if (!file.type.startsWith('video/') && !/\.(mp4|webm|mov|avi|mkv)$/i.test(file.name)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openFile(file);
+    });
+
+    // На всякий случай убираем оверлей, если события \"залипли\"
+    let lastDragOver = 0;
+    document.addEventListener('dragover', () => { lastDragOver = Date.now(); });
+    setInterval(() => {
+      if (document.body.classList.contains('drag-over') && Date.now() - lastDragOver > 250) {
+        document.body.classList.remove('drag-over');
+      }
+    }, 250);
+    window.addEventListener('blur', () => document.body.classList.remove('drag-over'));
+    window.addEventListener('dragend', () => document.body.classList.remove('drag-over'));
+
+    btnNew.addEventListener('click', function() {
+      if (video.src) URL.revokeObjectURL(video.src);
+      video.src = '';
+      currentFile = null;
+      fileInput.value = '';
+      document.getElementById('mainEl').classList.remove('editor-open');
+      editor.classList.remove('visible');
+      uploadArea.style.display = 'block';
+      setStatus('');
+    });
+
+    function getSupportedMimeType() {
+      const types = [
+        'video/mp4',
+        'video/webm;codecs=vp9',
+        'video/webm;codecs=vp8',
+        'video/webm'
+      ];
+      for (const type of types) {
+        if (MediaRecorder.isTypeSupported(type)) return type;
+      }
+      return '';
+    }
+
+    /** Поток с видео + гарантированным звуком через AudioContext (чтобы в записи был звук и работал ползунок). */
+    function getStreamWithAudio() {
+      const videoStream = video.captureStream ? video.captureStream() : video.mozCaptureStream ? video.mozCaptureStream() : null;
+      if (!videoStream) return null;
+      const videoTrack = videoStream.getVideoTracks()[0];
+      if (!videoTrack) return videoStream;
+      const audioTracks = videoStream.getAudioTracks();
+      if (audioTracks.length) {
+        const out = new MediaStream();
+        out.addTrack(videoTrack);
+        out.addTrack(audioTracks[0]);
+        return out;
+      }
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const src = ctx.createMediaElementSource(video);
+        const dest = ctx.createMediaStreamDestination();
+        src.connect(dest);
+        src.connect(ctx.destination);
+        const out = new MediaStream();
+        out.addTrack(videoTrack);
+        if (dest.stream.getAudioTracks().length) out.addTrack(dest.stream.getAudioTracks()[0]);
+        return out;
+      } catch (e) {
+        return videoStream;
+      }
+    }
+
+    function once(el, eventName, timeoutMs = 4000) {
+      return new Promise((resolve) => {
+        let done = false;
+        const onEvt = () => {
+          if (done) return;
+          done = true;
+          el.removeEventListener(eventName, onEvt);
+          resolve(true);
+        };
+        el.addEventListener(eventName, onEvt);
+        setTimeout(() => {
+          if (done) return;
+          done = true;
+          el.removeEventListener(eventName, onEvt);
+          resolve(false);
+        }, timeoutMs);
+      });
+    }
+
+    async function seekTo(t) {
+      try { video.pause(); } catch (_) {}
+      video.currentTime = Math.max(0, Math.min(duration || video.duration || 0, t));
+      // Ждём завершения перемотки, иначе часто пишется 0 байт
+      await once(video, 'seeked', 5000);
+    }
+
+    function downloadBlob(blob, ext, baseName) {
+      const a = document.createElement('a');
+      const downloadUrl = URL.createObjectURL(blob);
+      a.href = downloadUrl;
+      a.download = baseName + '.' + ext;
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(downloadUrl), 15000);
+    }
+
+    let ffmpegInstance = null;
+    async function loadFfmpeg() {
+      if (ffmpegInstance) return ffmpegInstance;
+      const { createFFmpeg } = window.FFmpeg || {};
+      if (!createFFmpeg) return null;
+      try {
+        const base = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.4/dist/umd';
+        const ff = createFFmpeg({ log: false, core: { baseURL: base } });
+        await ff.load();
+        ffmpegInstance = ff;
+        return ff;
+      } catch (_) {
+        return null;
+      }
+    }
+    /** Конвертация WebM в обычный MP4 (H.264 + AAC, ключевые кадры для ползунка), не DVR. */
+    async function webmToMp4(blob) {
+      const ff = await loadFfmpeg();
+      if (!ff) return null;
+      try {
+        await ff.writeFile('in.webm', new Uint8Array(await blob.arrayBuffer()));
+        await ff.exec([
+          '-i', 'in.webm',
+          '-c:v', 'libx264', '-preset', 'fast', '-g', '30', '-keyint_min', '30', '-sc_threshold', '0',
+          '-movflags', '+faststart',
+          '-c:a', 'aac', '-b:a', '128k',
+          '-avoid_negative_ts', 'make_zero',
+          '-y', 'out.mp4'
+        ]);
+        const data = await ff.readFile('out.mp4');
+        try { ff.deleteFile('in.webm'); } catch (_) {}
+        try { ff.deleteFile('out.mp4'); } catch (_) {}
+        return new Blob([data.buffer], { type: 'video/mp4' });
+      } catch (_) {
+        return null;
+      }
+    }
+
+    async function exportViaCanvas(start, end, baseName) {
+      try {
+        setStatus('Пробую другой режим экспорта…');
+        // Canvas запись обычно работает даже если captureStream() \"капризничает\"
+        const vw = video.videoWidth || 1280;
+        const vh = video.videoHeight || 720;
+        const canvas = document.createElement('canvas');
+        canvas.width = vw;
+        canvas.height = vh;
+        const ctx = canvas.getContext('2d');
+        const canvasStream = canvas.captureStream(30);
+        const audioStream = getStreamWithAudio();
+        if (audioStream && audioStream.getAudioTracks().length) canvasStream.addTrack(audioStream.getAudioTracks()[0]);
+
+        const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp8') ? 'video/webm;codecs=vp8' : 'video/webm';
+        const rec = new MediaRecorder(canvasStream, { mimeType, videoBitsPerSecond: 2500000, audioBitsPerSecond: 128000 });
+        const chunks = [];
+        rec.ondataavailable = (ev) => { if (ev.data && ev.data.size) chunks.push(ev.data); };
+
+        await seekTo(start);
+
+        let stopped = false;
+        const stop = () => {
+          if (stopped) return;
+          stopped = true;
+          try { rec.requestData(); } catch (_) {}
+          try { rec.stop(); } catch (_) {}
+          try { video.pause(); } catch (_) {}
+        };
+
+        const draw = () => {
+          if (stopped) return;
+          ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+          requestAnimationFrame(draw);
+        };
+
+        const tick = () => {
+          if (video.currentTime >= end - 0.02 || video.ended) stop();
+        };
+
+        const done = new Promise((resolve) => {
+          rec.onstop = () => resolve(true);
+          rec.onerror = () => resolve(false);
+        });
+
+        rec.start(250);
+        draw();
+        const timer = setInterval(tick, 50);
+        const hardTimeout = setTimeout(stop, Math.max(1200, Math.floor((end - start) * 1000) + 1500));
+
+        try { await video.play(); } catch (_) { clearInterval(timer); clearTimeout(hardTimeout); stop(); return false; }
+        await done;
+        clearInterval(timer);
+        clearTimeout(hardTimeout);
+
+        if (chunks.length === 0) return false;
+        const blob = new Blob(chunks, { type: mimeType });
+        setStatus('Конвертация в MP4…');
+        try {
+          const mp4 = await webmToMp4(blob);
+          if (mp4 && mp4.size > 0) {
+            downloadBlob(mp4, 'mp4', baseName);
+            setStatus('Готово. Скачан ' + baseName + '.mp4', 'success');
+          } else {
+            downloadBlob(blob, 'webm', baseName);
+            setStatus('Готово. Скачан WebM.', 'success');
+          }
+        } catch (_) {
+          downloadBlob(blob, 'webm', baseName);
+          setStatus('Готово. Скачан WebM.', 'success');
+        }
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    btnExport.addEventListener('click', async function() {
+      const start = percentToTime(startPercent);
+      const end = percentToTime(endPercent);
+      if (end <= start) {
+        setStatus('Выделите фрагмент: конец правее начала.', 'error');
+        return;
+      }
+      if (!currentFile) return;
+
+      btnExport.disabled = true;
+      setStatus('Экспорт…');
+
+      if (!window.MediaRecorder) {
+        setStatus('Экспорт не поддерживается в этом браузере (нет MediaRecorder).', 'error');
+        btnExport.disabled = false;
+        return;
+      }
+
+      video.muted = false;
+      video.volume = 1;
+
+      const stream = getStreamWithAudio();
+      if (!stream) {
+        setStatus('Экспорт не поддерживается. Используйте Chrome или Edge.', 'error');
+        btnExport.disabled = false;
+        return;
+      }
+      if (!stream.getTracks || stream.getTracks().length === 0) {
+        setStatus('Не удалось получить поток для записи.', 'error');
+        btnExport.disabled = false;
+        return;
+      }
+
+      const mimeType = getSupportedMimeType();
+      const opts = mimeType
+        ? { mimeType, videoBitsPerSecond: 2500000, audioBitsPerSecond: 128000 }
+        : { videoBitsPerSecond: 2500000, audioBitsPerSecond: 128000 };
+      let recorder;
+      try {
+        recorder = new MediaRecorder(stream, opts);
+      } catch (e) {
+        recorder = new MediaRecorder(stream);
+      }
+      const chunks = [];
+      const actualMime = recorder.mimeType || 'video/webm';
+      const baseName = (currentFile.name.replace(/\.[^.]+$/, '') || 'video') + '_trim';
+
+      recorder.ondataavailable = function(ev) {
+        if (ev.data && ev.data.size) chunks.push(ev.data);
+      };
+
+      recorder.onerror = function() {
+        setStatus('Ошибка записи. Попробуйте Chrome/Edge.', 'error');
+        try { video.pause(); } catch (_) {}
+        btnExport.disabled = false;
+      };
+
+      recorder.onstop = async function() {
+        if (chunks.length === 0) {
+          exportViaCanvas(start, end, baseName).then((ok) => {
+            if (!ok) setStatus('Не удалось экспортировать. Попробуйте другой файл (лучше MP4 H.264).', 'error');
+            btnExport.disabled = false;
+          });
+          return;
+        }
+        const blob = new Blob(chunks, { type: actualMime });
+        if (actualMime.indexOf('mp4') !== -1) {
+          downloadBlob(blob, 'mp4', baseName);
+          setStatus('Готово. Скачан ' + baseName + '.mp4', 'success');
+          btnExport.disabled = false;
+          return;
+        }
+        setStatus('Конвертация в MP4…');
+        try {
+          const mp4 = await webmToMp4(blob);
+          if (mp4 && mp4.size > 0) {
+            downloadBlob(mp4, 'mp4', baseName);
+            setStatus('Готово. Скачан ' + baseName + '.mp4', 'success');
+          } else {
+            downloadBlob(blob, 'webm', baseName);
+            setStatus('Готово. Скачан WebM (ползунок работает).', 'success');
+          }
+        } catch (_) {
+          downloadBlob(blob, 'webm', baseName);
+          setStatus('Готово. Скачан WebM.', 'success');
+        }
+        btnExport.disabled = false;
+      };
+
+      // 1) Перематываемся и ждём
+      await seekTo(start);
+
+      // 2) Запускаем запись
+      try {
+        recorder.start(250);
+      } catch (e) {
+        try {
+          recorder.start();
+        } catch (e2) {
+          setStatus('Не удалось начать запись (MediaRecorder).', 'error');
+          btnExport.disabled = false;
+          return;
+        }
+      }
+
+      let stopped = false;
+      const finish = () => {
+        if (stopped) return;
+        stopped = true;
+        video.removeEventListener('timeupdate', tick);
+        clearInterval(timer);
+        clearTimeout(hardTimeout);
+        try { video.pause(); } catch (_) {}
+        try { recorder.requestData(); } catch (_) {}
+        try { recorder.stop(); } catch (_) {}
+      };
+
+      const tick = () => {
+        if (video.currentTime >= end - 0.02 || video.ended) finish();
+      };
+
+      // timeupdate может быть редким — добавляем таймер
+      video.addEventListener('timeupdate', tick);
+      const timer = setInterval(tick, 50);
+      const hardTimeout = setTimeout(finish, Math.max(1200, Math.floor((end - start) * 1000) + 1500));
+
+      try {
+        await video.play();
+      } catch (_) {
+        setStatus('Не удалось запустить воспроизведение для записи. Нажмите Play и попробуйте ещё раз.', 'error');
+        try { recorder.stop(); } catch (_) {}
+        btnExport.disabled = false;
+        clearTimeout(hardTimeout);
+        clearInterval(timer);
+        video.removeEventListener('timeupdate', tick);
+        return;
+      }
+
+      // Если время не двигается — Chrome иногда \"подвисает\" на локальных кодеках
+      const t0 = video.currentTime;
+      setTimeout(() => {
+        if (stopped) return;
+        if (video.currentTime <= t0 + 0.01) {
+          setStatus('Видео не воспроизводится — экспорт невозможен. Попробуйте другой файл/кодек (лучше MP4 H.264).', 'error');
+          finish();
+        }
+      }, 600);
+    });
+  </script>
+</body>
+</html>
